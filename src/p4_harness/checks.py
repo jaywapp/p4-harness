@@ -5,7 +5,7 @@ import signal
 import subprocess
 import time
 
-from .common import HarnessError, digest, local_path, now, task_id
+from .common import HarnessError, digest, local_path, now, required_checks, task_id
 from .reporting import failure_excerpt
 
 
@@ -25,6 +25,10 @@ def verify(flow, name, agent=None):
     cwd = local_path(flow.root, profile.get("cwd", "."))
     if not cwd.is_dir():
         raise HarnessError("Check cwd must be an existing directory within this workspace.")
+    # Retire the old pass durably before any subprocess or P4 work can be interrupted.
+    if name in task["checks"]:
+        del task["checks"][name]
+        flow.save(task)
     before = flow.collect(agent)
     folder = flow.state / "logs" / task["id"]
     folder.mkdir(parents=True, exist_ok=True)
@@ -78,13 +82,8 @@ def verify(flow, name, agent=None):
 def verify_required(flow, agent=None):
     """Run required profiles without an LLM round trip between each command."""
     flow.require_owner(flow.active(), agent)
-    names = flow.config.data.get("required_checks", [])
-    if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
-        raise HarnessError("required_checks must be an array of profile names.")
-    if len(names) != len(set(names)):
-        raise HarnessError("required_checks must not contain duplicate names.")
+    names = required_checks(flow.config.data)
     for name in names:
-        task_id(name)
         if name not in flow.config.data.get("checks", {}):
             raise HarnessError(f"Required profile is not configured: {name}")
     results = []

@@ -3,7 +3,7 @@ from collections import Counter
 from pathlib import Path
 import re
 
-from .common import HarnessError, digest, local_path, read_json
+from .common import HarnessError, digest, local_path, read_json, required_checks
 
 
 def page(rows, limit=10, offset=0):
@@ -150,9 +150,9 @@ def context_output(flow, *, full=False, limit=10, offset=0):
                   "workflows": str(flow.config.control / "workflows.md")}
     if not task:
         return {"active_task": None, "references": references, "next_action": "Inspect doctor, then begin a scoped task."}
+    required = required_checks(flow.config.data)
     snapshot = flow.snapshot(task)
     profiles = flow.config.data.get("checks", {})
-    required = flow.config.data.get("required_checks", [])
     checks = []
     for name in sorted(set(task["checks"]) | set(required)):
         record = task["checks"].get(name)

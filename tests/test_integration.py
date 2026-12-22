@@ -277,6 +277,29 @@ class IntegrationTests(unittest.TestCase):
         with self.assertRaises(HarnessError):
             self.flow.finish("claude")
 
+    def test_changed_baseline_blocks_mutation_before_checkout_or_add(self):
+        self.begin()
+        self.flow.prepare(["src/reserved.txt"], "claude")
+        reserved = self.root / "src/reserved.txt"
+        reserved.write_text("preserve me")
+        self.raw("sync", str(self.root / "src/main.txt") + "#none")
+        for operation in (lambda: self.flow.prepare(["src/move.txt"], "claude"),
+                          lambda: self.flow.delete("src/delete.txt", "claude"),
+                          lambda: self.flow.move("src/move.txt", "src/destination.txt", "claude"),
+                          lambda: self.flow.collect("claude")):
+            with self.assertRaisesRegex(HarnessError, "baseline revisions"):
+                operation()
+            self.assertEqual(self.flow.p4.stats("opened", empty_ok=True), [])
+        self.assertEqual(reserved.read_text(), "preserve me")
+        self.assertTrue((self.root / "src/delete.txt").is_file())
+        self.assertFalse((self.root / "src/destination.txt").exists())
+
+    def test_repeated_prepare_path_only_checks_out_once(self):
+        self.begin()
+        prepared = self.flow.prepare(["src/main.txt", str(self.root / "src/main.txt")], "claude")
+        self.assertEqual(prepared["prepared"], ["src/main.txt"])
+        self.assertEqual(len(self.flow.p4.stats("opened")), 1)
+
     def test_changed_have_revision_and_other_cl_are_refused(self):
         self.begin()
         self.raw("sync", str(self.root / "src/main.txt") + "#none")

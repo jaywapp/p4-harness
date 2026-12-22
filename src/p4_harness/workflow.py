@@ -5,7 +5,7 @@ import os
 import re
 
 from .common import (HarnessError, digest, file_digest, in_scope, local_path,
-                     now, p4_literal, read_json, task_id, write_json)
+                     now, p4_literal, read_json, required_checks, task_id, write_json)
 from .p4 import P4
 
 
@@ -85,6 +85,10 @@ class Workflow:
             raise HarnessError("Task scope contains too many tracked files. Choose a smaller directory.")
         return sorted([{"depot": r["depotFile"], "rev": str(r["haveRev"])} for r in records],
                       key=lambda x: x["depot"])
+
+    def check_baseline(self, task):
+        if self.have(task["scope"]) != task["base_have"]:
+            raise HarnessError("Task baseline revisions changed. Inspect the sync state before continuing.")
 
     def preview(self, scopes):
         rows = self.p4.stats("reconcile", "-n", "-f", *self.scope_specs(scopes), empty_ok=True)
@@ -167,9 +171,14 @@ class Workflow:
         task = self.active()
         self.require_owner(task, agent, session)
         self.check_environment(task)
+        self.check_baseline(task)
         planned = []
+        seen = set()
         for value in values:
             path = self.checked_path(task, value)
+            if path in seen:
+                continue
+            seen.add(path)
             rel = path.relative_to(self.root).as_posix()
             meta = self.fstat(path)
             if meta.get("action") and str(meta.get("change")) != str(task["change"]):
@@ -203,9 +212,13 @@ class Workflow:
         task = self.active()
         self.require_owner(task, agent)
         self.check_environment(task)
+        baseline_checked = False
         for rel, item in task["prepared"].items():
             path = self.checked_path(task, rel)
             if item["new"] and path.is_file() and not self.fstat(path).get("action"):
+                if not baseline_checked:
+                    self.check_baseline(task)
+                    baseline_checked = True
                 # `add -f` encodes literal filename characters, unlike revision filespec commands.
                 # It does not bypass P4IGNORE (that would require -I, which is never used here).
                 if any(c in str(path) for c in "@#%"):
@@ -219,8 +232,7 @@ class Workflow:
     def snapshot(self, task=None):
         task = task or self.active()
         self.check_environment(task)
-        if self.have(task["scope"]) != task["base_have"]:
-            raise HarnessError("Task baseline revisions changed. Do not validate against a silently changed sync state.")
+        self.check_baseline(task)
         if self.preview(task["scope"]):
             raise HarnessError("Unregistered/offline changes remain in task scope. Prepare/add/delete explicitly, then collect.")
         scoped = self.p4.stats("opened", *self.scope_specs(task["scope"]), empty_ok=True)
@@ -258,6 +270,7 @@ class Workflow:
         task = self.active()
         self.require_owner(task, agent)
         self.check_environment(task)
+        self.check_baseline(task)
         path = self.checked_path(task, value)
         rel = path.relative_to(self.root).as_posix()
         meta = self.fstat(path)
@@ -332,8 +345,8 @@ class Workflow:
     def finish(self, agent=None):
         task = self.active()
         self.require_owner(task, agent)
+        required = required_checks(self.config.data)
         snapshot = self.collect(agent)
-        required = self.config.data.get("required_checks", [])
         profiles = self.config.data.get("checks", {})
         for name in required:
             check = task["checks"].get(name, {})

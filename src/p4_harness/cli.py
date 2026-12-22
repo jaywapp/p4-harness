@@ -87,7 +87,7 @@ def main(argv=None):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
     args = parser().parse_args(argv)
-    event = None
+    hook_name = None
     try:
         if args.command == "install":
             from .install import install
@@ -96,9 +96,13 @@ def main(argv=None):
         config = Config.load(args.workspace)
         if args.command == "hook":
             from .hooks import run_hook
+            if hasattr(sys.stdin, "reconfigure"):
+                sys.stdin.reconfigure(encoding="utf-8-sig", errors="strict")
             event = json.loads(sys.stdin.read())
-            if not isinstance(event, dict):
-                raise HarnessError("Hook input must be an object.")
+            name = event.get("hook_event_name") if isinstance(event, dict) else None
+            if not isinstance(name, str) or not name.strip():
+                raise HarnessError("Hook input must be an object with a hook_event_name.")
+            hook_name = name
             apply_ignore(config)
             with operation_lock(config.control):
                 emit(run_hook(Workflow(config), args.agent, event))
@@ -177,7 +181,7 @@ def main(argv=None):
     except Exception as exc:
         if args.command == "hook":
             # PreToolUse must fail closed, including malformed inputs/configuration.
-            if event is None or event.get("hook_event_name") == "PreToolUse":
+            if hook_name in (None, "PreToolUse"):
                 emit({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                              "permissionDecisionReason": "p4-harness: " + str(exc)}})
                 return 0

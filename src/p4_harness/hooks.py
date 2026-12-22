@@ -6,14 +6,20 @@ from .common import HarnessError
 
 
 def patch_paths(patch):
-    if not isinstance(patch, str) or not patch.startswith("*** Begin Patch\n") or "*** End Patch" not in patch:
+    lines = patch.rstrip("\r\n").splitlines() if isinstance(patch, str) else []
+    if not lines or lines[0] != "*** Begin Patch" or lines[-1] != "*** End Patch":
         raise HarnessError("Unrecognized apply_patch input; prepare files explicitly and use a standard patch.")
     paths = []
-    for line in patch.splitlines():
-        if line.startswith(("*** Delete File: ", "*** Move to: ")):
+    for line in lines[1:-1]:
+        if line.startswith(("*** Delete File:", "*** Move to:")):
             raise HarnessError("Use p4h delete or p4h move for deletes/renames so Perforce records their actions.")
         if line.startswith(("*** Update File: ", "*** Add File: ")):
-            paths.append(line.split(": ", 1)[1])
+            path = line.split(": ", 1)[1]
+            if not path.strip():
+                raise HarnessError("Missing file path in apply_patch.")
+            paths.append(path)
+        elif line.startswith("*** ") and line != "*** End of File":
+            raise HarnessError("Unrecognized apply_patch action.")
     if not paths:
         raise HarnessError("No file actions found in apply_patch.")
     return paths
@@ -61,8 +67,11 @@ def looks_read_only(command):
 
 def run_hook(flow, agent, event):
     name = event.get("hook_event_name")
-    tool = str(event.get("tool_name", "")).split(".")[-1]
-    args = event.get("tool_input") or {}
+    tool = event.get("tool_name", "")
+    if not isinstance(tool, str) or (name == "PreToolUse" and not tool.strip()):
+        raise HarnessError("Missing or invalid hook tool_name.")
+    tool = tool.split(".")[-1]
+    args = event.get("tool_input", {})
     if not isinstance(args, dict):
         raise HarnessError("Hook tool_input must be an object.")
     session = event.get("session_id")
@@ -91,6 +100,10 @@ def run_hook(flow, agent, event):
         # No allow decision: preserve the user's ordinary permission checks.
         return {}
     if name == "PostToolUse" and active:
+        # Delayed notifications from a previous owner must not invalidate a new session.
+        if (active["status"] != "active" or active["owner"] != agent
+                or active.get("session_id") not in (None, session)):
+            return {}
         if native_paths(tool, args):
             active["checks"] = {}
             flow.save(active)
