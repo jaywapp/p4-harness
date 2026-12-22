@@ -11,6 +11,8 @@
 
 ## 편집과 검토
 
+작업 시작 후 다른 도구에서 sync해 범위 안의 have revision이 바뀌면 `prepare`, `delete`, `move`와 `collect`의 새 파일 추가를 실행 전에 거절합니다. 기존 파일과 CL은 그대로 두고 동기화 상태를 확인하세요. 확인 이후 다른 프로세스의 동시 변경까지 잠그지는 않으므로 snapshot에서도 다시 비교합니다. 한 번의 `prepare`에서 같은 파일을 여러 경로로 지정해도 한 번만 준비합니다.
+
 지원 native 편집은 훅에서 checkout합니다. shell 편집은 `prepare` 후 수행합니다. `chmod`/`attrib`로 읽기 전용 표시를 지우는 방식은 사용하지 않습니다. 읽기 전용 속성을 자동 복구할 필요 없이 P4가 checkout을 담당합니다.
 
 `collect`는 예약된 새 파일만 add합니다. `changes`는 task CL의 모든 opened 파일이 scope·예약 목록에 속하는지, 다른 CL의 파일이 섞이지 않았는지, unresolved/offline 변경이 남지 않았는지 확인합니다. 두 명령 모두 전체 manifest를 디스크에 저장하고 기본 응답은 경로/action과 총계만 요약합니다. `page.truncated`라면 다음 offset 또는 `--full`로 누락된 파일을 검토합니다. 페이지 사이 snapshot ID가 바뀌면 새 목록 기준으로 다시 확인합니다.
@@ -29,6 +31,8 @@ manifest에는 파일 경로·depot path·P4 action·type·have revision·SHA-25
 
 `finish`는 `required_checks` 전체의 status·snapshot·profile이 현재 상태와 일치해야 성공합니다. 필수 검증을 설정하지 않았다면 `not_configured`라고 명시합니다. 코드가 바뀐 뒤 지난 테스트 통과를 재사용하지 않습니다. 검증 작업은 소스를 자동 format하는 명령과 나누는 것이 좋습니다.
 
+같은 검증을 다시 시작하면 해당 항목의 이전 통과 기록부터 무효화합니다. 이전 로그 파일은 남습니다. 검증 도중 프로세스를 중단하면 `context`에서 해당 필수 검증이 `missing`으로 보일 수 있습니다. 같은 검증을 다시 통과해야 `finish`할 수 있습니다. `required_checks`는 중복 없는 이름 배열이어야 합니다. 빈 배열은 유효하지만 빈 문자열이나 빈 객체는 설정 오류입니다.
+
 완료 결과에는 task ID, CL, snapshot ID, verification, report 경로가 포함됩니다. 보고서는 `.p4-harness/state/reports/<task>.json`에 저장됩니다. 파일과 pending CL은 남고 active pointer만 해제됩니다. 제출 후 같은 범위의 새 작업을 시작할 수 있습니다. 제출 전에는 이전 pending 파일 때문에 새 작업의 clean-scope 검사가 거절될 수 있습니다.
 
 ## Claude와 Codex 인계
@@ -37,7 +41,7 @@ manifest에는 파일 경로·depot path·P4 action·type·have revision·SHA-25
 
 인계 메모에 전체 대화·코드·로그를 반복해서 넣지 않습니다. 일상 작업은 한 에이전트가 맡고, 추가 에이전트가 필요하면 리뷰 목적과 필요한 범위를 정합니다. 프로젝트 경로 안내는 `.p4-harness/project-map.md`, 상세 절차는 `.p4-harness/workflows.md`의 관련 부분만 읽습니다.
 
-두 CLI를 모두 켜 둘 수는 있지만, 이전 owner의 native 편집은 거절됩니다. 일반 shell/MCP까지 완전히 차단하는 장치는 아니므로 실제 동시 작성은 별도 client/root로 격리합니다. 같은 제품의 두 번째 세션도 자동으로 작성 소유권을 가져가지 않습니다.
+두 CLI를 모두 켜 둘 수는 있지만, 이전 owner의 native 편집은 거절됩니다. 이전 담당자나 다른 세션에서 뒤늦게 도착한 PostToolUse 이벤트는 현재 세션의 검증 기록을 지우지 않습니다. 실제 파일 변경 여부는 snapshot으로 확인합니다. 일반 shell/MCP까지 완전히 차단하는 장치는 아니므로 실제 동시 작성은 별도 client/root로 격리합니다. 같은 제품의 두 번째 세션도 자동으로 작성 소유권을 가져가지 않습니다.
 
 ## 문제별 복구
 

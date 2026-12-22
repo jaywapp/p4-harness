@@ -60,6 +60,18 @@ def task_id(value):
     return value
 
 
+def required_checks(data):
+    """Use the same completion policy for batch runs, live context and finish."""
+    names = data.get("required_checks", [])
+    if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+        raise HarnessError("required_checks must be an array of profile names.")
+    if len(names) != len(set(names)):
+        raise HarnessError("required_checks must not contain duplicate names.")
+    for name in names:
+        task_id(name)
+    return names
+
+
 PROTECTED = {".git", ".p4-harness", ".claude", ".codex", ".agents"}
 PROTECTED_FILES = {"agents.md", "agents.override.md", "claude.md", "claude.local.md", ".p4ignore", ".p4-harness.p4ignore"}
 

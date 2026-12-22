@@ -75,7 +75,7 @@ P4 root에서 시작해 Git 저장소 없이 프로젝트 규칙을 탐색합니
 
 Claude는 `CLAUDE.md`에서 `.p4-harness/rules.md`를 import합니다. `.claude/settings.local.json`에 훅을 병합하며 `AGENTS.md` 자동 로딩을 전제로 하지 않습니다. [Claude memory](https://code.claude.com/docs/en/memory).
 
-두 어댑터 모두 `SessionStart`, `PreToolUse`, `PostToolUse`, `PreCompact`, `Stop`을 연결합니다. PreToolUse 성공 시 강제 allow를 반환하지 않아 기존 권한 판단이 유지됩니다. 실패하면 deny JSON을 반환합니다. Windows 명령은 PowerShell의 literal argv로 인코딩해 공백·따옴표가 있는 설치 경로를 처리합니다. Codex용 `commandWindows`도 생성합니다.
+두 어댑터 모두 `SessionStart`, `PreToolUse`, `PostToolUse`, `PreCompact`, `Stop`을 연결합니다. PreToolUse 성공 시 강제 allow를 반환하지 않아 기존 권한 판단이 유지됩니다. PreToolUse 오류나 이벤트 이름이 없는 잘못된 입력은 deny JSON으로 응답합니다. 훅은 Windows에서도 입력을 UTF-8로 읽고, Codex 패치의 LF·CRLF 줄바꿈을 모두 처리합니다. Windows 명령은 PowerShell의 literal argv로 인코딩해 공백·따옴표가 있는 설치 경로를 처리합니다. Codex용 `commandWindows`도 생성합니다.
 
 ## 명령 목록
 

@@ -18,6 +18,9 @@ P4_BIN=/absolute/path/to/p4 P4D_BIN=/absolute/path/to/p4d python3 -m unittest di
 
 검증 범위:
 
+- 재검증 중단 시 이전 통과 무효화, 잘못된 필수 검증 목록의 일관된 거절
+- 인계 후 지연 이벤트, 잘못된 훅 JSON, 비 UTF-8 콘솔에서의 UTF-8 입력, CRLF 패치
+- 기준 리비전 변경 후 checkout·delete·move·add 전 차단, 동일 파일 중복 준비
 - 오류 record, argv/form protocol, 물리 경로·scope·설정 보호
 - 기존 설정 보존, 재설치, read-only instruction, Windows hook command quoting
 - 실제 checkout·CL·add·delete·move·shelf와 기존 변경 보존
